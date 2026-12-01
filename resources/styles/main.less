@@ -380,3 +380,14 @@ html.client-lightmode,
 		color-scheme: only light;
 	}
 }
+
+@media (prefers-color-scheme: dark) {
+	html.skin-theme-clientpref-os.client-js
+		.sortable:not(.jquery-tablesorter)
+		> *
+		> tr:first-child
+		> th.headerSort,
+	html.skin-theme-clientpref-os.client-js .jquery-tablesorter th.headerSort {
+		background-blend-mode: exclusion;
+	}
+}
