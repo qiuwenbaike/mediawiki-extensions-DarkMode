@@ -13,7 +13,9 @@
 		"MediaWiki\\Extension\\DarkMode\\": "includes/"
 	},
 	"Hooks": {
-		"BeforePageDisplay": "main"
+		"BeforePageDisplay": "main",
+		"GetCacheVaryCookies": "main",
+		"HTMLFileCache::useFileCache": "main"
 	},
 	"HookHandlers": {
 		"main": {

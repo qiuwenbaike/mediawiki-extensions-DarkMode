@@ -67,12 +67,17 @@
 	);
 
 	const getCookie = function (name) {
-		return '; '
-			.concat(decodeURIComponent(document.cookie))
-			.split('; '.concat(name, '='))
-			.pop()
-			.split(';')
-			.shift();
+		const cookies = document.cookie ? document.cookie.split(';') : [];
+		for (const cookie of cookies) {
+			const separator = cookie.indexOf('=');
+			if (separator === -1) {
+				continue;
+			}
+			if (cookie.slice(0, separator).trim() === name) {
+				return decodeURIComponent(cookie.slice(separator + 1).trim());
+			}
+		}
+		return '';
 	};
 
 	const setCookie = function (object) {
@@ -80,7 +85,9 @@
 			value = object.value,
 			hour = object.hour || 0,
 			path = object.path || '/',
-			isSecure = object.isSecure || true;
+			isSecure = object.isSecure !== undefined
+				? object.isSecure
+				: window.location.protocol === 'https:';
 
 		if (!name || !value || !path) {
 			return;
@@ -90,6 +97,7 @@
 			.concat(name, '=')
 			.concat(encodeURIComponent(value), ';path=')
 			.concat(path)
+			.concat(';SameSite=Lax')
 			.concat(isSecure ? ';Secure' : '');
 
 		const date = new Date();
@@ -105,8 +113,9 @@
 	};
 
 	const setMetaContent = function (metaContent) {
-		const colorSchemeMeta =
-			document.getElementsByTagName('meta')['color-scheme'];
+		const colorSchemeMeta = document.querySelector(
+			'meta[name="color-scheme"]',
+		);
 		if (colorSchemeMeta) {
 			colorSchemeMeta.setAttribute('content', metaContent);
 		} else {
@@ -117,77 +126,84 @@
 		}
 	};
 
-	const switchMode = {
-		dark: function () {
-			document.documentElement.classList.add('client-darkmode');
-			document.documentElement.classList.remove('client-lightmode');
-			setMetaContent('dark');
-			setCookie({ name: COOKIE_NAME, value: '0', hour: -1 });
-			setCookie({ name: COOKIE_NAME, value: '1', hour: 24 * 365 * 1000 });
-			button.alt = message('default-link');
-			button.title = message('default-link-tooltip');
-		},
-		light: function () {
-			document.documentElement.classList.add('client-lightmode');
-			document.documentElement.classList.remove('client-darkmode');
-			setMetaContent('light');
-			setCookie({ name: COOKIE_NAME, value: '1', hour: -1 });
-			setCookie({ name: COOKIE_NAME, value: '0', hour: 24 * 365 * 1000 });
-			button.alt = message('link');
-			button.title = message('link-tooltip');
-		},
+	const getStoredPreference = function () {
+		const value = getCookie(COOKIE_NAME);
+		return value === '0' || value === '1' ? value : '';
 	};
 
-	const checkDarkMode = function () {
-		if (getCookie(COOKIE_NAME) === '') {
-			if (checkSystemDarkModeIsOn()) {
-				switchMode.dark();
-			} else {
-				switchMode.light();
-			}
-		}
+	const getQueryPreference = function () {
+		const value = new URLSearchParams(window.location.search).get(
+			COOKIE_NAME,
+		);
+		return value === '0' || value === '1' ? value : '';
+	};
+
+	const applyMode = function (isDark) {
+		document.documentElement.classList.toggle('client-darkmode', isDark);
+		document.documentElement.classList.toggle('client-lightmode', !isDark);
+		setMetaContent(isDark ? 'dark' : 'light');
+		button.alt = isDark ? message('default-link') : message('link');
+		button.title = isDark
+			? message('default-link-tooltip')
+			: message('link-tooltip');
+	};
+
+	const savePreference = function (isDark) {
+		setCookie({
+			name: COOKIE_NAME,
+			value: isDark ? '1' : '0',
+			hour: 24 * 365 * 1000,
+		});
 	};
 
 	const modeSwitcher = function () {
-		if (getCookie(COOKIE_NAME) === '') {
-			checkDarkMode();
-			return;
-		}
+		const isDark = !checkThemeDarkModeIsOn();
+		applyMode(isDark);
+		savePreference(isDark);
 
-		// Avoid Cookie reading bug
-		if (checkThemeDarkModeIsOn()) {
-			switchMode.light();
-		} else {
-			switchMode.dark();
+		// Drop a forcing `usedarkmode` query parameter, which would otherwise
+		// win over the stored preference on the next page load.
+		const url = new URL(window.location.href);
+		if (url.searchParams.has(COOKIE_NAME)) {
+			url.searchParams.delete(COOKIE_NAME);
+			window.history.replaceState(null, '', url.toString());
 		}
 	};
 	button.addEventListener('click', modeSwitcher);
 
-	const mediaQueryListeners = {
-		dark: function (event) {
-			if (event.matches && getCookie(COOKIE_NAME) === '0') {
-				switchMode.dark();
-			}
-		},
-		light: function (event) {
-			if (event.matches && getCookie(COOKIE_NAME) === '1') {
-				switchMode.light();
-			}
-		},
+	const syncMode = function () {
+		const queryPreference = getQueryPreference();
+		if (queryPreference !== '') {
+			// A `usedarkmode` query parameter forces the theme for this page and
+			// becomes the stored preference, mirroring the server-side logic.
+			savePreference(queryPreference === '1');
+			applyMode(queryPreference === '1');
+			return;
+		}
+
+		const storedPreference = getStoredPreference();
+		if (storedPreference !== '') {
+			// The stored preference always wins; the server-rendered markup may
+			// carry a different theme when it came from a shared cache.
+			applyMode(storedPreference === '1');
+			return;
+		}
+
+		applyMode(checkSystemDarkModeIsOn());
+	};
+
+	const handleSystemThemeChange = function () {
+		// An explicit choice (stored preference) is never overridden by the
+		// system theme; only visitors without one follow the system.
+		if (getStoredPreference() === '') {
+			applyMode(checkSystemDarkModeIsOn());
+		}
 	};
 
 	matchMedia('( prefers-color-scheme: dark )').addEventListener(
 		'change',
-		(match) => {
-			mediaQueryListeners.dark(match.target);
-		},
-	);
-	matchMedia('( prefers-color-scheme: light )').addEventListener(
-		'change',
-		(match) => {
-			mediaQueryListeners.light(match.target);
-		},
+		handleSystemThemeChange,
 	);
 
-	checkDarkMode(); // Entry function
+	syncMode(); // Entry function
 })();
