@@ -61,10 +61,7 @@
 	};
 	const scrollListenerWithThrottle = mw.util.throttle(scrollListener, 200);
 	window.addEventListener('scroll', scrollListenerWithThrottle);
-	window.addEventListener(
-		'selectionchange',
-		scrollListenerWithThrottle,
-	);
+	window.addEventListener('selectionchange', scrollListenerWithThrottle);
 
 	const getCookie = function (name) {
 		const cookies = document.cookie ? document.cookie.split(';') : [];
@@ -85,9 +82,10 @@
 			value = object.value,
 			hour = object.hour || 0,
 			path = object.path || '/',
-			isSecure = object.isSecure !== undefined
-				? object.isSecure
-				: window.location.protocol === 'https:';
+			isSecure =
+				object.isSecure !== undefined
+					? object.isSecure
+					: window.location.protocol === 'https:';
 
 		if (!name || !value || !path) {
 			return;
@@ -201,6 +199,10 @@
 	};
 
 	matchMedia('( prefers-color-scheme: dark )').addEventListener(
+		'change',
+		handleSystemThemeChange,
+	);
+	matchMedia('( prefers-color-scheme: light )').addEventListener(
 		'change',
 		handleSystemThemeChange,
 	);
